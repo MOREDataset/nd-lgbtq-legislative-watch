@@ -1,5 +1,5 @@
 HTTP/2 200 
-date: Wed, 16 Dec 2026 12:46:52 GMT
+date: Wed, 16 Dec 2026 12:49:59 GMT
 content-type: application/json
 content-length: 70028735
 strict-transport-security: max-age=31536000
@@ -10,6 +10,6 @@ x-content-type-options: nosniff
 vary: Origin
 server: cloudflare
 cf-cache-status: DYNAMIC
-set-cookie: __cf_bm=swdv7Zm09t_hX9IJFMrw3ElVKAKlyM.cRY4FyEKjmPg-1797425212.3916752-1.0.1.1-uN4JTy4iviyuTvJ3hQ_rEJbN5.5Smbj_Y.eq4kne5O.JunSiHlscL_HT9ANIZ6KGzWJlEPAksVpS9fz1VHiMdCWpzrw0fp.j79gKCZrMoCLR9AfOc9imDJcqX4egH3Gs; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=ndlegis.gov; Expires=Wed, 16 Dec 2026 13:16:52 GMT
-cf-ray: a6adcb19799c5fb8-LAX
+set-cookie: __cf_bm=y_8i7Ti7i2FHqeYvNkMpT.x6NRA5b_oj1YU79DnjgzE-1797425399.4271212-1.0.1.1-jcvbtjO_Qh642II9b8C2pNk9n5DcVtADp7wKwsuUveELV7biOn9.pj4h04DPrkKJ4piqNhZqw1Gz1E9KMFruErOEBVHTcPr8aglv.U0WPGGnQ49V6ErD8sz523WWPAre; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=ndlegis.gov; Expires=Wed, 16 Dec 2026 13:19:59 GMT
+cf-ray: a6adcfaa6806826e-IAD
 

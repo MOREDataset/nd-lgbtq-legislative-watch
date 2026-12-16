@@ -20,7 +20,7 @@ path we use.
 | `/api/assembly/{year}/data/members.json` | Party, district, profile URL for sponsors and voters | 30 KB | yes |
 | `/api/assembly/{year}/data/roll_call.json` | Individual legislator votes | 10.7 MB | yes |
 | `/api/assembly/{year}/data/committees.json` | Not used yet | 135 KB | yes |
-| `/api/data/century_code.json` | Not used yet (see 6) | 70 MB | yes |
+| `/api/data/century_code.json` | Names of the laws a bill changes (weekly) | 70 MB | yes |
 
 ### Verified formats
 
@@ -148,8 +148,12 @@ to include or exclude, with a reason.
 
 ## 7. Not used yet
 
-- `century_code.json` (70 MB). Layer C of relevance detection (bills that change
-  a Century Code section whose current text mentions a topic) is implemented in
-  the detector but not fed yet, because downloading 70 MB hourly is wasteful.
-  Plan: a weekly job that stores only matching sections.
+- `century_code.json` (70 MB) is now read at most once a week (daily only while a
+  newly tracked bill cites a section whose wording is not stored yet). Stored: the
+  name and link of every title, chapter and section (rewritten only when the file's
+  `last_updated` changes) and the start of the current wording only for sections
+  cited by tracked bills. Citations and what a bill does to each (changes, adds,
+  repeals) come from the official bill title. Layer C of relevance detection
+  (bills that change a section whose current text mentions a topic) is still not
+  fed, because it would need the full text of every section.
 - `committees.json`.

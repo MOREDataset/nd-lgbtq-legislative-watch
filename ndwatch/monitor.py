@@ -710,7 +710,6 @@ def prune_history(db: DbSession, now: datetime | None = None) -> tuple[int, int]
     return len(old_ids), runs
 
 
-STORAGE_WARN_MB = 400  # Neon's free tier allows about 512 MB
 
 
 def database_size_mb(db: DbSession) -> float | None:

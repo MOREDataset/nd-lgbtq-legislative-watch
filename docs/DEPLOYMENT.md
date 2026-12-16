@@ -151,7 +151,31 @@ What to check by hand:
    only GitHub's own schedule is left, which has been running about every 6 hours,
    and the dashboard will show "Updates may be delayed" during the session.
 3. **Check the database size.** The health check prints `database_size_mb` and
-   fails (opening an issue) above 400 MB.
+   opens a housekeeping issue when it gets close to the limit (see below).
+
+## Housekeeping alerts (token renewal and Neon usage)
+
+The health check (every 6 hours) opens a GitHub issue labeled **housekeeping**
+when something needs your attention soon. It does not mark the check as failed,
+and it opens one issue at a time: close the issue once it is handled.
+
+- **cron-job.org token:** set the Actions *variable* `NDWATCH_BACKUP_TOKEN_EXPIRES`
+  to the token's expiry date, e.g. `2027-05-31` (repository → Settings → Secrets
+  and variables → Actions → Variables). You get an issue 14 days before. Even
+  without the date, an issue opens if no run started by cron-job.org is seen for
+  6 hours (usually an expired token). Turn that check off with the variable
+  `NDWATCH_BACKUP_TRIGGER` = `off` if you stop using the backup.
+- **Neon usage (optional but recommended):** add two Actions *secrets*:
+  `NEON_API_KEY` (Neon Console → account or organization settings → API keys →
+  create a key) and `NEON_PROJECT_ID` (Neon project → Settings → General →
+  Project ID). The check then reads this month's network transfer and compute
+  time from Neon and warns at 70% of the free plan's limit, or earlier if the
+  month's pace would pass it. Database size is always checked.
+- **Limits** default to Neon's free plan as of December 2026 (5 GB network
+  transfer and 100 compute hours per month; size warning based on 512 MB). If
+  your plan differs, set the variables `NDWATCH_NEON_TRANSFER_LIMIT_GB`,
+  `NDWATCH_NEON_COMPUTE_LIMIT_HOURS`, `NDWATCH_STORAGE_LIMIT_MB`, or
+  `NDWATCH_USAGE_WARN_PCT`.
 
 ## If the database fills up
 

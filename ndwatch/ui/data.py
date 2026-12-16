@@ -103,6 +103,8 @@ def bill_cards(db: DbSession, include_possible: bool = False) -> list[dict]:
             "session_id": b.session_id,
             "session_name": b.session_name,
             "live": bool(s and s.current) and b.outcome is None,
+            # Bill belongs to the session the Legislature marks as current (e.g. 2027 Regular).
+            "current_session": bool(s and s.current),
             "last_action": b.last_action,
             "last_action_date": b.last_action_date,
             "relevance": (r.status if r else None),
@@ -117,6 +119,19 @@ def bill_cards(db: DbSession, include_possible: bool = False) -> list[dict]:
         })
     out.sort(key=lambda c: (c["outcome"] is not None, -(c["last_action_date"] or datetime.min).timestamp()))
     return out
+
+
+def focus_on_current_session(cards: list[dict], include_past: bool) -> tuple[list[dict], str | None]:
+    """When the session the Legislature marks as current has tracked bills, show those first.
+
+    Returns the cards to show and the current session's name (None when there is
+    nothing to focus on, e.g. between sessions before any new bill is published).
+    """
+    current = [c for c in cards if c.get("current_session")]
+    if not current:
+        return cards, None
+    names = sorted({c["session_name"] for c in current if c.get("session_name")})
+    return (cards if include_past else current), (", ".join(names) or "the current session")
 
 
 def feed(db: DbSession, uids: set[str] | None = None, limit: int = 200, min_importance: int = 1,

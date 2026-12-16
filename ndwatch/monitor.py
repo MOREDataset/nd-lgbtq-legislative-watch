@@ -361,6 +361,9 @@ def _ingest_assembly(factory, api: LegislativeApi, settings: Settings, report: C
             db.commit()
             return
         unchanged = _unchanged_since_last_ok(db, f"bills:{year}", p.fetch.sha256)
+        # Was this assembly already being watched before (for example while its bills file
+        # was still empty, as for a new assembly in December)? Then its first bills are news.
+        watched_before = _last_ok_check(db, f"bills:{year}") is not None
         _record_check(db, run_id, f"bills:{year}", p.fetch, None, p.data.last_updated)
         db.commit()
         bills = p.data.bill_list()
@@ -369,7 +372,12 @@ def _ingest_assembly(factory, api: LegislativeApi, settings: Settings, report: C
         if unchanged:
             report.notes.append(f"{year}: bills unchanged since last check")
         else:
-            first_load = not db.scalar(select(func.count()).select_from(Bill).where(Bill.assembly_id == year))
+            # Only a database that has never seen this assembly records its existing bills
+            # quietly as history. Bills that appear in an assembly we were already watching
+            # (the first prefiled bills of a new session) are real news.
+            first_load = not watched_before and not db.scalar(
+                select(func.count()).select_from(Bill).where(Bill.assembly_id == year)
+            )
             writer = EventWriter(db, run_id, backfill=first_load)
             writer.preload()
             # Load this assembly's bills with their child rows in a few queries.

@@ -1,12 +1,15 @@
 HTTP/2 200 
-strict-transport-security: max-age=31536000
-date: Thu, 22 Oct 2026 22:09:24 GMT
-last-modified: Tue, 15 Sep 2026 16:20:50 GMT
-accept-ranges: bytes
-content-length: 70043454
+date: Wed, 16 Dec 2026 12:41:33 GMT
 content-type: application/json
+content-length: 70028735
+strict-transport-security: max-age=31536000
+last-modified: Wed, 09 Dec 2026 16:19:03 GMT
+accept-ranges: bytes
 x-xss-protection: 1;  mode=block
 x-content-type-options: nosniff
 vary: Origin
-server: State of North Dakota
+server: cloudflare
+cf-cache-status: DYNAMIC
+set-cookie: __cf_bm=H4Hyh7xXlIg70xxgS6dNFOa4g8khDOf4Mgi8QYJX1rI-1797424893.781401-1.0.1.1-T0TZCINO.sk1mwwnVMqPvXjVtZPCH20.fFQ1wHBxfQeA7wqH29zG_ygeA3cD7cZaBcK8A2JH.ADoXnkeZVeXW7WSun0chxbfBcGiDX0UgBURNwPiQEQOfaUjXJUgDH4m; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=ndlegis.gov; Expires=Wed, 16 Dec 2026 13:11:33 GMT
+cf-ray: a6adc3521bacae7d-IAD
 

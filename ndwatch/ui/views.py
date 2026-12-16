@@ -20,6 +20,7 @@ from ndwatch.explain import (
     what_would_change,
 )
 from ndwatch.relevance.detector import default_rules
+from ndwatch.summary import plain_summary
 from ndwatch.timeutil import fmt_date, fmt_relative, fmt_time, local_date, utc_to_local, utcnow
 from ndwatch.ui import components as C
 from ndwatch.ui import data as D
@@ -244,6 +245,9 @@ def bill_page(uid: str) -> None:
     )
     st.markdown(f"# {C.e(headline(d['summary'], d['title'] or d['name']))}")
     follow_button(uid, d["name"])
+    html('<div class="nw-quote" style="font-size:.95rem">' + C.e(" ".join(plain_summary(d, what_would_change(d["title"]), include_subject=False)))
+         + '<span class="w">Plain-language summary, written automatically from the official record with fixed '
+           'sentence templates (not AI). It only restates official facts; the bill text is the authority.</span></div>')
 
     # --- the five answers
     changes = what_would_change(d["title"])

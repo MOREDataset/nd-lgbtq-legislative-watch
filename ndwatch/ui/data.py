@@ -308,7 +308,7 @@ def bill_detail(db: DbSession, uid: str) -> dict | None:
 
     sponsors = []
     for sp in b.sponsors:
-        m = members.get(sp.sponsor_id) if (sp.type or "").lower() == "member" else None
+        m = members.get(sp.sponsor_id) if (sp.type or "").lower() in ("member", "legislator") else None
         sponsors.append({
             "name": sp.name, "type": sp.type, "chamber": sp.chamber, "primary": sp.primary,
             "party": m.party if m else None, "district": m.district if m else None,

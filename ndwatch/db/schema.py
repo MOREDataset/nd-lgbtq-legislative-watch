@@ -482,3 +482,18 @@ class FloorCalendarItem(Base):
     recommendation: Mapped[str | None] = mapped_column(String(120))
     committee_vote: Mapped[str | None] = mapped_column(String(20))
     comment: Mapped[str | None] = mapped_column(String(200))
+
+
+class CenturyCode(Base):
+    """Names of North Dakota Century Code titles, chapters and sections (official file).
+
+    `excerpt` (the start of the current wording) is stored only for sections that
+    tracked bills cite, to keep the database small."""
+
+    __tablename__ = "century_code"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # "t:14", "14-02.4", "14-02.4-01"
+    kind: Mapped[str] = mapped_column(String(10))  # title | chapter | section
+    name: Mapped[str] = mapped_column(String(300))
+    url: Mapped[str | None] = mapped_column(String(200))
+    repealed: Mapped[bool] = mapped_column(Boolean, default=False)
+    excerpt: Mapped[str | None] = mapped_column(Text)

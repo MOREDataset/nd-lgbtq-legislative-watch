@@ -8,12 +8,14 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from ndwatch.century_code import cited_law, lookup_keys
 from ndwatch.config import Settings
 from ndwatch.db.schema import (
     Bill,
     BillAction,
     BillSponsor,
     BillVersion,
+    CenturyCode,
     Event,
     FloorCalendar,
     FloorCalendarItem,
@@ -241,6 +243,39 @@ def floor_history(db: DbSession, uid: str) -> list[dict]:
     return _floor_rows(db, q)
 
 
+def law_changes(db: DbSession, title: str | None) -> list[dict]:
+    """The Century Code sections/chapters a bill's official title names, with their official names."""
+    cites = cited_law(title)
+    if not cites:
+        return []
+    rows = {r.id: r for r in db.scalars(select(CenturyCode).where(CenturyCode.id.in_(lookup_keys(cites))))}
+    out = []
+    for c in cites:
+        row, chap, tit = rows.get(c.key), rows.get(c.chapter_key or ""), rows.get(f"t:{c.title_num}")
+        out.append({
+            "action": c.action, "verb": c.verb, "kind": c.kind, "key": c.key, "label": c.label,
+            "name": row.name if row else None,
+            "chapter": c.chapter_key, "chapter_name": chap.name if chap else None,
+            "title_num": c.title_num, "title_name": tit.name if tit else None,
+            "url": (row.url if row and row.url else None) or (chap.url if chap and chap.url else None) or c.url,
+            "excerpt": row.excerpt if row else None, "repealed": bool(row and row.repealed),
+        })
+    return out
+
+
+def bills_changing_chapters(db: DbSession, chapters: set[str], exclude_uid: str) -> list[dict]:
+    """Other tracked bills whose titles name the same Century Code chapters."""
+    if not chapters:
+        return []
+    uids = tracked_uids(db) - {exclude_uid}
+    out = []
+    for b in db.scalars(select(Bill).where(Bill.uid.in_(uids))) if uids else []:
+        shared = sorted({c.chapter_key for c in cited_law(b.title) if c.chapter_key} & chapters)
+        if shared:
+            out.append({"uid": b.uid, "name": b.name, "session_name": b.session_name, "chapters": shared})
+    return sorted(out, key=lambda x: x["uid"], reverse=True)
+
+
 def facts(db: DbSession) -> dict[str, dict]:
     return {f.key: {"value": f.value, "url": f.source_url, "checked_at": f.checked_at}
             for f in db.scalars(select(SourceFact))}
@@ -340,6 +375,8 @@ def bill_detail(db: DbSession, uid: str) -> dict | None:
         "first_seen_at": b.first_seen_at, "last_changed_at": b.last_changed_at,
         "sponsors": sponsors, "actions": actions, "path": path, "hearings": hearings, "votes": votes,
         "floor": floor_history(db, b.uid),
+        "law": law_changes(db, b.title),
+        "same_law": bills_changing_chapters(db, {c.chapter_key for c in cited_law(b.title) if c.chapter_key}, b.uid),
         "versions": versions, "testimony": testimony,
         "testimony_checked": {"at": tcheck.checked_at, "ok": tcheck.ok, "count": tcheck.document_count} if tcheck else None,
         "summaries": summaries, "events": events,

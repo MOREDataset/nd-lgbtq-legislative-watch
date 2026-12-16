@@ -17,6 +17,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import selectinload, sessionmaker
 
+from ndwatch.century_code import refresh_century_code
 from ndwatch.config import Settings
 from ndwatch.db.schema import (
     Assembly,
@@ -290,6 +291,8 @@ def _cycle_body(factory, api: LegislativeApi, fetcher: Fetcher, settings: Settin
     log.info("step done: %s | %s", '_collect_testimony', report.notes[-1] if report.notes else "")
     collect_floor_calendars(factory, fetcher, report)
     log.info("step done: %s | %s", 'collect_floor_calendars', report.notes[-1] if report.notes else "")
+    refresh_century_code(factory, fetcher, report)
+    log.info("step done: %s | %s", 'refresh_century_code', report.notes[-1] if report.notes else "")
 
     # Early signals from other official sources (interim committees, agency rules,
     # ballot measures) and the tracker cross-check. Newest two assemblies: during a

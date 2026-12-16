@@ -254,7 +254,13 @@ def bill_page(uid: str) -> None:
                        "Unlike a bill, a resolution like this does not change North Dakota law.")
     else:
         change_html = "".join(f"<div>• {C.e(x)}</div>" for x in changes) or "The official title does not describe the changes in a way we can summarize."
-    if links:
+    law = d.get("law") or []
+    if any(x["name"] for x in law):
+        change_html += '<div style="margin-top:.4rem"><b>Current law it names</b> (North Dakota Century Code):</div>'
+        change_html += "".join(f"<div>• {C.law_line(x)}</div>" for x in law[:12])
+        if len(law) > 12:
+            change_html += f"<div><small>…and {len(law) - 12} more; see the bill text.</small></div>"
+    elif links:
         change_html += '<div style="margin-top:.3rem"><small>Current law named in the title: ' + ", ".join(
             C.link(u, lab) for lab, u in links) + "</small></div>"
     human = next((s for s in d["summaries"] if s["kind"] == "human"), None)
@@ -330,6 +336,21 @@ def bill_page(uid: str) -> None:
         html(f'<div class="nw-note"><b>Reviewer assessment:</b> {C.e(IMPACT_LABELS.get(d["decision"]["impact"], d["decision"]["impact"]))}. '
              f'{C.e(d["decision"]["reason"])} <small>(a description of possible effects, not an endorsement)</small></div>')
 
+    worded = [x for x in law if x["excerpt"]]
+    if worded or d.get("same_law"):
+        with st.expander("The law it would change: current wording and related bills"):
+            for x in worded[:8]:
+                html(f'<div class="nw-quote">{C.e(x["excerpt"])}<span class="w">Current wording of {C.e(x["label"])}'
+                     + (f" ({C.e(x['name'])})" if x["name"] else "")
+                     + f', from the official {C.link(x["url"], "North Dakota Century Code")}. Only the beginning is shown.'
+                     + (" Because this bill became law, this wording already includes its changes." if d["outcome"] == "became_law" else
+                        " This is the law as it stands today, before this bill.")
+                     + "</span></div>")
+            if d.get("same_law"):
+                html("<div><b>Other tracked bills that name the same chapters:</b> " + ", ".join(
+                    f'<a class="nw-tag" href="{C.bill_href(o["uid"])}" target="_self">{C.e(o["name"])}</a> '
+                    f'<small>{C.e(o["session_name"] or "")} &middot; {C.e(", ".join(o["chapters"]))}</small>'
+                    for o in d["same_law"][:10]) + "</div>")
     html('<div class="nw-kicker">Where it is in the process</div>')
     html(C.path_html(path))
     if d.get("floor"):

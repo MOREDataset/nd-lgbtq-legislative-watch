@@ -24,8 +24,11 @@ def db_url(tmp_path_factory):
     engine = make_engine(url)
     init_db(engine)
     settings = dataclasses.replace(Settings(), request_interval=0, max_retries=0, signals_enabled=False)
-    run_cycle(session_factory(engine), ReplayFetcher(ROOT / "tests/fixtures/historical"), settings,
-              force=True, only_assemblies=["69-2025"])
+    from tests.test_century_code import (
+        Fetcher as WithCenturyCode,  # 2025 bills + Century Code subset
+    )
+
+    run_cycle(session_factory(engine), WithCenturyCode(), settings, force=True, only_assemblies=["69-2025"])
     # Early signals: the real pages, plus one SYNTHETIC flagged item so the cards render.
     from ndwatch.db.schema import MonitorRun, Signal
     from ndwatch.monitor import CycleReport
@@ -178,3 +181,14 @@ def test_floor_calendar_shows_on_hearings_and_bill_pages(db_url, monkeypatch):
     assert not at.exception, at.exception
     html = " ".join(str(getattr(el, "proto", "")) for el in at.main)
     assert "Daily floor calendars that listed this bill" in html
+
+
+def test_bill_page_names_current_law(db_url, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    at = st_testing.AppTest.from_function(_render, args=("bills", "202501:HB1144"), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    html = " ".join(str(getattr(el, "proto", "")) for el in at.main)
+    assert "Current law it names" in html
+    assert "Transgender student accommodations - Restroom use" in html
+    assert "Current wording of Section 15.1-06-21" in html

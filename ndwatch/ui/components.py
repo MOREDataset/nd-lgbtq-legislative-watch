@@ -212,6 +212,19 @@ def hearing_rows(items: list[dict], show_bill: bool = True) -> str:
     return "".join(out)
 
 
+def law_line(x: dict) -> str:
+    """'Changes Section 15.1-06-21: Transgender student accommodations (Chapter 15.1-06, School Boards...)'."""
+    what = x["label"] + (f": {x['name']}" if x.get("name") else "")
+    where = []
+    if x["kind"] == "section" and x.get("chapter_name"):
+        where.append(f'chapter {e(x["chapter"])}, {e(x["chapter_name"])}')
+    if x.get("title_name"):
+        where.append(f'title {e(x["title_num"])}, {e(x["title_name"])}')
+    tail = f' <small>({"; ".join(where)})</small>' if where else ""
+    label = link(x["url"], what) if x.get("url") else e(what)
+    return f'{e(x["verb"])} {label}{tail}'
+
+
 def floor_rows(items: list[dict], show_bill: bool = True) -> str:
     """Bills on the House/Senate daily floor calendars, grouped by day."""
     out = []

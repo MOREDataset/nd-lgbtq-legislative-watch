@@ -1,6 +1,8 @@
 # Independent check that monitoring is actually happening ("missed-run detection").
-# Fails, and opens an issue, if no successful monitoring run is recorded recently,
-# or if the hosted database is close to its free-tier size limit.
+# Fails, and opens an issue, if no successful monitoring run is recorded recently.
+# Also opens a separate "housekeeping" issue (without failing) when the cron-job.org
+# token is about to expire or the backup trigger went silent, or when Neon free-plan
+# usage (network transfer, compute, storage) gets close to its limit.
 name: Monitoring health check
 
 on:
@@ -19,6 +21,17 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Optional: Neon usage check (a Neon API key and the project id).
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+      # Optional: the date the cron-job.org GitHub token expires, e.g. 2027-05-31.
+      NDWATCH_BACKUP_TOKEN_EXPIRES: ${{ vars.NDWATCH_BACKUP_TOKEN_EXPIRES }}
+      NDWATCH_BACKUP_TRIGGER: ${{ vars.NDWATCH_BACKUP_TRIGGER }}
+      NDWATCH_USAGE_WARN_PCT: ${{ vars.NDWATCH_USAGE_WARN_PCT }}
+      NDWATCH_NEON_TRANSFER_LIMIT_GB: ${{ vars.NDWATCH_NEON_TRANSFER_LIMIT_GB }}
+      NDWATCH_NEON_COMPUTE_LIMIT_HOURS: ${{ vars.NDWATCH_NEON_COMPUTE_LIMIT_HOURS }}
+      NDWATCH_STORAGE_LIMIT_MB: ${{ vars.NDWATCH_STORAGE_LIMIT_MB }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Skip until the database is configured
         id: cfg
@@ -32,8 +45,22 @@ jobs:
           cache: pip
       - run: pip install -e ".[postgres]"
         if: steps.cfg.outputs.ready == 'true'
-      - run: python -m ndwatch health
+      - run: python -m ndwatch health --warnings-file housekeeping.md
         if: steps.cfg.outputs.ready == 'true'
+      - name: Open a housekeeping issue (token renewal, Neon usage)
+        if: always() && steps.cfg.outputs.ready == 'true' && hashFiles('housekeeping.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --label housekeeping --state open --json number --jq 'length')
+          if [ "$existing" = "0" ]; then
+            gh label create housekeeping --color FBCA04 --description "Renewals and free-plan limits" 2>/dev/null || true
+            title=$(head -n 1 housekeeping.md)
+            tail -n +2 housekeeping.md > body.md
+            gh issue create --label housekeeping --title "$title" --body-file body.md
+          else
+            echo "A housekeeping issue is already open; not opening another."
+          fi
       - name: Open an issue if monitoring is stale
         if: failure() && steps.cfg.outputs.ready == 'true'
         env:
@@ -43,7 +70,7 @@ jobs:
           if [ "$existing" = "0" ]; then
             gh label create monitor-failure --color B60205 --description "Automatic monitoring problem" 2>/dev/null || true
             gh issue create --label monitor-failure --title "Monitoring needs attention" \
-              --body "The health check failed: either no successful monitoring run was recorded recently, or the database is close to its size limit. The last lines of the run log say which. Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              --body "The health check failed: no successful monitoring run was recorded recently. The last lines of the run log say more. Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
       - name: Make sure the monitor schedule is enabled
         if: always()

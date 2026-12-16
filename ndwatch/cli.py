@@ -48,18 +48,29 @@ def cmd_monitor(args, settings) -> int:
 
 
 def cmd_health(args, settings) -> int:
-    from ndwatch.monitor import STORAGE_WARN_MB, database_size_mb, monitor_health
+    from ndwatch.monitor import database_size_mb, monitor_health
+    from ndwatch.usage import housekeeping_warnings, issue_markdown
 
     factory = _factory(settings)
     with factory() as db:
         h = monitor_health(db, settings)
         size = database_size_mb(db)
     h["database_size_mb"] = round(size) if size is not None else None
+    warnings, notes = housekeeping_warnings(size)
+    h["housekeeping_warnings"] = [w.title for w in warnings]
+    h["housekeeping_notes"] = notes
     print(json.dumps(h, indent=2, default=str))
-    if size is not None and size > STORAGE_WARN_MB:
-        print(f"Database is {size:.0f} MB, close to the free-tier limit (about 512 MB). "
-              "See 'If the database fills up' in docs/DEPLOYMENT.md.", file=sys.stderr)
-        return 1
+    # Housekeeping warnings (token, Neon usage, size) do not fail the check; the
+    # workflow turns this file into a GitHub issue so the owner is notified.
+    out = Path(args.warnings_file) if getattr(args, "warnings_file", None) else None
+    if out is not None:
+        if warnings:
+            title, body = issue_markdown(warnings)
+            out.write_text(title + "\n" + body, encoding="utf-8")
+        elif out.exists():
+            out.unlink()
+    for w in warnings:
+        print(f"WARNING: {w.title}. {w.detail}", file=sys.stderr)
     if h["last_ok_run"] is None:
         print("No successful monitoring run recorded yet.", file=sys.stderr)
         return 1
@@ -165,7 +176,8 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--trigger", default="manual")
     m.add_argument("--assembly", action="append", help="limit to an assembly, e.g. 69-2025")
     m.add_argument("--replay", help="read saved responses from this directory instead of the network")
-    sub.add_parser("health")
+    hp = sub.add_parser("health")
+    hp.add_argument("--warnings-file", help="write housekeeping warnings here (first line = issue title)")
     r = sub.add_parser("review")
     r.add_argument("action", choices=["list", "include", "exclude"])
     r.add_argument("--bill", help="bill id, e.g. 202501:HB1430")

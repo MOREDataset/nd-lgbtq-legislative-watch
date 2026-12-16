@@ -17,6 +17,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import selectinload, sessionmaker
 
+from ndwatch.century_code import refresh_century_code
 from ndwatch.config import Settings
 from ndwatch.db.schema import (
     Assembly,
@@ -34,6 +35,7 @@ from ndwatch.db.schema import (
     source_key,
 )
 from ndwatch.events import HIGH, LOW
+from ndwatch.floor import collect_floor_calendars
 from ndwatch.ingest import (
     EventSpec,
     EventWriter,
@@ -287,6 +289,10 @@ def _cycle_body(factory, api: LegislativeApi, fetcher: Fetcher, settings: Settin
     log.info("step done: %s | %s", '_update_relevance', report.notes[-1] if report.notes else "")
     _collect_testimony(factory, fetcher, settings, report)
     log.info("step done: %s | %s", '_collect_testimony', report.notes[-1] if report.notes else "")
+    collect_floor_calendars(factory, fetcher, report)
+    log.info("step done: %s | %s", 'collect_floor_calendars', report.notes[-1] if report.notes else "")
+    refresh_century_code(factory, fetcher, report)
+    log.info("step done: %s | %s", 'refresh_century_code', report.notes[-1] if report.notes else "")
 
     # Early signals from other official sources (interim committees, agency rules,
     # ballot measures) and the tracker cross-check. Newest two assemblies: during a
@@ -361,6 +367,9 @@ def _ingest_assembly(factory, api: LegislativeApi, settings: Settings, report: C
             db.commit()
             return
         unchanged = _unchanged_since_last_ok(db, f"bills:{year}", p.fetch.sha256)
+        # Was this assembly already being watched before (for example while its bills file
+        # was still empty, as for a new assembly in December)? Then its first bills are news.
+        watched_before = _last_ok_check(db, f"bills:{year}") is not None
         _record_check(db, run_id, f"bills:{year}", p.fetch, None, p.data.last_updated)
         db.commit()
         bills = p.data.bill_list()
@@ -369,7 +378,12 @@ def _ingest_assembly(factory, api: LegislativeApi, settings: Settings, report: C
         if unchanged:
             report.notes.append(f"{year}: bills unchanged since last check")
         else:
-            first_load = not db.scalar(select(func.count()).select_from(Bill).where(Bill.assembly_id == year))
+            # Only a database that has never seen this assembly records its existing bills
+            # quietly as history. Bills that appear in an assembly we were already watching
+            # (the first prefiled bills of a new session) are real news.
+            first_load = not watched_before and not db.scalar(
+                select(func.count()).select_from(Bill).where(Bill.assembly_id == year)
+            )
             writer = EventWriter(db, run_id, backfill=first_load)
             writer.preload()
             # Load this assembly's bills with their child rows in a few queries.
@@ -696,7 +710,6 @@ def prune_history(db: DbSession, now: datetime | None = None) -> tuple[int, int]
     return len(old_ids), runs
 
 
-STORAGE_WARN_MB = 400  # Neon's free tier allows about 512 MB
 
 
 def database_size_mb(db: DbSession) -> float | None:

@@ -128,6 +128,20 @@ change the cron line to `"17,47 * * * *"` and set `NDWATCH_POLL_ACTIVE_MIN=30`.
 The next regular session (70th Legislative Assembly) starts in January 2027;
 prefiled bills and the organizational session come in December 2026.
 
+What happens on its own (checked against the official files on 2026-12-16, which
+already list `70-2027` with the 2027 Regular Session marked current, starting
+2027-01-05, and an empty bills list):
+
+- The monitor reads the official list of assemblies every run and starts watching
+  the newest one (`70-2027`) with no settings change.
+- The first bills that appear in that assembly are reported as real news ("new
+  bill", "flagged as possibly affecting LGBTQ+ people"), not filed away quietly as
+  history, because the monitor was already watching the assembly while it was empty.
+- Once the current session has tracked bills, the Overview shows only that session
+  (a switch brings back earlier sessions) and the Bills page starts on it.
+
+What to check by hand:
+
 1. **Keep the previous session updating.** Set the Actions variable
    `NDWATCH_EXTRA_ASSEMBLIES` to `69-2025`. Without it, the monitor switches to
    the new assembly as soon as it is published. The 2025 bills stay on the

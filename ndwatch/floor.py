@@ -71,12 +71,15 @@ def _collect_session(factory, fetcher, report, now, today, sid, assembly, folder
 
     url = index_url(assembly, folder)
     f = fetcher.get(url)
+    if not f.ok and f.status == 404:
+        # Not published (yet) for this session: nothing to read, and nothing is broken.
+        report.notes.append(f"Floor calendars ({name}): no calendar list published")
+        return
     with factory() as db:
-        _record_check(db, report.run_id, source, f, None if f.ok or f.status == 404 else f.error)
+        _record_check(db, report.run_id, source, f)
         db.commit()
     if not f.ok:
-        if f.status != 404:
-            report.errors.append(f"Floor calendar list unavailable ({name}): {f.error}")
+        report.errors.append(f"Floor calendar list unavailable ({name}): {f.error}")
         return
     links = find_report_links(f.text, url)
 

@@ -15,6 +15,8 @@ from ndwatch.db.schema import (
     BillSponsor,
     BillVersion,
     Event,
+    FloorCalendar,
+    FloorCalendarItem,
     Hearing,
     Member,
     MemberVote,
@@ -30,7 +32,8 @@ from ndwatch.db.schema import (
 from ndwatch.monitor import latest_checks, monitor_health
 from ndwatch.process import build_path, outcome_label
 from ndwatch.relevance.detector import default_rules
-from ndwatch.timeutil import utcnow
+from ndwatch.sources.calendars import CHAMBERS, explain_order
+from ndwatch.timeutil import local_date, utcnow
 
 
 def latest_decisions(db: DbSession) -> dict[str, ReviewDecision]:
@@ -194,6 +197,50 @@ def upcoming_hearings(db: DbSession, uids: set[str] | None, days: int = 60) -> l
     return out
 
 
+def _floor_rows(db: DbSession, q) -> list[dict]:
+    out, seen = [], set()
+    for it, cal, name, summary in db.execute(q).all():
+        key = (it.bill_uid, cal.cal_date, cal.chamber, it.order_number, it.order_name)
+        if key in seen:
+            continue
+        seen.add(key)
+        meaning, final = explain_order(it.order_number, it.order_name, cal.chamber)
+        out.append({
+            "uid": it.bill_uid, "bill": name, "summary": summary, "date": cal.cal_date, "when": cal.starts_at,
+            "chamber": CHAMBERS.get(cal.chamber, cal.chamber), "day": cal.day, "order": it.order_name,
+            "meaning": meaning, "final": final, "recommendation": it.recommendation,
+            "committee_vote": it.committee_vote, "carried_over": it.carried_over, "url": cal.url,
+        })
+    return out
+
+
+def upcoming_floor(db: DbSession, uids: set[str] | None, days: int = 14, now: datetime | None = None) -> list[dict]:
+    """Bills on today's or a later House/Senate daily floor calendar."""
+    today = local_date(now or utcnow())
+    q = (
+        select(FloorCalendarItem, FloorCalendar, Bill.name, Bill.summary)
+        .join(FloorCalendar, FloorCalendar.id == FloorCalendarItem.calendar_id)
+        .join(Bill, Bill.uid == FloorCalendarItem.bill_uid)
+        .where(FloorCalendar.cal_date >= today, FloorCalendar.cal_date <= today + timedelta(days=days))
+        .order_by(FloorCalendar.cal_date, FloorCalendar.chamber, FloorCalendar.seq, FloorCalendarItem.id)
+    )
+    if uids is not None:
+        q = q.where(FloorCalendarItem.bill_uid.in_(uids))
+    return _floor_rows(db, q)
+
+
+def floor_history(db: DbSession, uid: str) -> list[dict]:
+    """Every daily floor calendar this bill was listed on, newest first."""
+    q = (
+        select(FloorCalendarItem, FloorCalendar, Bill.name, Bill.summary)
+        .join(FloorCalendar, FloorCalendar.id == FloorCalendarItem.calendar_id)
+        .join(Bill, Bill.uid == FloorCalendarItem.bill_uid)
+        .where(FloorCalendarItem.bill_uid == uid)
+        .order_by(FloorCalendar.cal_date.desc(), FloorCalendar.seq.desc())
+    )
+    return _floor_rows(db, q)
+
+
 def facts(db: DbSession) -> dict[str, dict]:
     return {f.key: {"value": f.value, "url": f.source_url, "checked_at": f.checked_at}
             for f in db.scalars(select(SourceFact))}
@@ -292,6 +339,7 @@ def bill_detail(db: DbSession, uid: str) -> dict | None:
         "hearing_url": b.hearing_url, "testimony_url": b.testimony_url, "video_url": b.video_url,
         "first_seen_at": b.first_seen_at, "last_changed_at": b.last_changed_at,
         "sponsors": sponsors, "actions": actions, "path": path, "hearings": hearings, "votes": votes,
+        "floor": floor_history(db, b.uid),
         "versions": versions, "testimony": testimony,
         "testimony_checked": {"at": tcheck.checked_at, "ok": tcheck.ok, "count": tcheck.document_count} if tcheck else None,
         "summaries": summaries, "events": events,

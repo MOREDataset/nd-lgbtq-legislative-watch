@@ -48,6 +48,24 @@ def db_url(tmp_path_factory):
                       extra={"notice": "https://ndlegis.gov/n.pdf"}, url="https://ndlegis.gov/events/x"))
         db.add(MonitorRun(started_at=now, status="ok"))
         db.commit()
+    # Floor calendars: three real 2025 calendars, moved to today so they show as upcoming.
+    from datetime import datetime
+
+    from ndwatch.db.schema import FloorCalendar
+    from ndwatch.db.schema import Session as LegSession
+    from ndwatch.floor import collect_floor_calendars
+    from ndwatch.timeutil import local_date
+    from tests.test_floor_calendars import SessionFetcher
+
+    with factory() as db:
+        db.get(LegSession, "202501").current = True
+        db.commit()
+    collect_floor_calendars(factory, SessionFetcher(), CycleReport(0, "ok", None), now=datetime(2025, 2, 23, 18))
+    with factory() as db:
+        db.get(LegSession, "202501").current = False
+        for c in db.query(FloorCalendar):
+            c.cal_date = local_date(utcnow())
+        db.commit()
     return url
 
 
@@ -145,3 +163,18 @@ def test_database_notice_never_reveals_secrets():
     assert "exceeded the compute time quota" in reason
     assert "neon.tech" not in reason and "3.18.1.2" not in reason and "a5xyz123" not in reason
     assert "local sqlite file" in ns["_address_hint"]("sqlite:///data/ndwatch.db")
+
+
+def test_floor_calendar_shows_on_hearings_and_bill_pages(db_url, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    at = st_testing.AppTest.from_function(_render, args=("hearings",), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    html = " ".join(str(getattr(el, "proto", "")) for el in at.main)
+    assert "On the House and Senate floor" in html and "HB 1430" in html
+    assert "Official daily calendar (PDF)" in html
+    at = st_testing.AppTest.from_function(_render, args=("bills", "202501:HB1430"), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    html = " ".join(str(getattr(el, "proto", "")) for el in at.main)
+    assert "Daily floor calendars that listed this bill" in html

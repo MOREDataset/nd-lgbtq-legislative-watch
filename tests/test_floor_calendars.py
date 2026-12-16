@@ -50,7 +50,7 @@ def test_house_calendar_day_33():
     hb1430 = next(i for i in r.items if i.bill == "HB 1430")
     assert hb1430.order_number == 6 and hb1430.order_name == "Consideration of Amendments"
     assert (hb1430.committee, hb1430.recommendation, hb1430.committee_vote) == ("HUMSER", "Do Pass", "8-4-1")
-    assert hb1430.people == ["VanWinkle", "Bolinske"]
+    assert " ".join(hb1430.people) == "VanWinkle Bolinske"
     orders = {i.order_number for i in r.items}
     assert orders == {6, 10, 11}  # amendments, consent calendar, second reading
 

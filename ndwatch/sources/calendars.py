@@ -48,9 +48,15 @@ _VOTE_RE = re.compile(r"^(\d+)-(\d+)-(\d+)$")
 _COMMITTEE_RE = re.compile(r"^[A-Z]{2,8}$")
 _HEADER_CELLS = {"Bill", "LC Number", "Primary", "Carrier", "Committee", "Recommendation", "Vote", "Comment",
                  "Chamber", "Member", "Reported Back"}
-_FOOTER_RE = re.compile(r"^(A = Amended|E = Emergency Measure|\* = Carried Over|Page \d+ of \d+|Addendum|"
+_FOOTER_RE = re.compile(r"^(Bill LC Number|A = Amended|E = Emergency Measure|\* = Carried Over|Page \d+ of \d+|Addendum|"
                         r"\d{4} Regular Session|\d{4} Special Session|State of North Dakota|\d+(?:st|nd|rd|th) Legislative Assembly|"
                         r"Today's Calendar|.*Floor Session$)")
+_ROW_RE = re.compile(
+    r"^(?P<flags>(?:[AE*]\s+)*)(?P<bill>(?:HB|SB|HCR|SCR|HR|SR|HJR|SJR|HMR|SMR|HCMR|SCMR)\s+\d{4})\s+"
+    r"(?P<lc>\d{2}\.\d{4}\.\d{5})(?:\s+(?P<rest>.*))?$"
+)
+_REST_RE = re.compile(r"^(?P<people>.*?)\s*\b(?P<cmte>[A-Z]{2,8})\b\s*(?P<after>.*)$")
+_VOTE_IN_RE = re.compile(r"(?:^|\s)(\d+-\d+-\d+)(?:\s|$)")
 _REPORT_LINK_RE = re.compile(r"/calendar-reports/([hs])r-calendar-report-(\d+)(?:-(\d+))?\.pdf$", re.I)
 
 
@@ -124,6 +130,42 @@ def _clock(s: str | None) -> time | None:
     return None
 
 
+def _cells(lines: list[str]) -> list[str]:
+    """One table cell per line.
+
+    Depending on the PDF library version, a table row comes out either one cell per
+    line or as a single line ("A * SB 2232 25.0343.04000 Meyer Ruby, M. HUMSER Do Pass
+    7-6-0"). Split single-line rows into cells so both read the same way.
+    """
+    out: list[str] = []
+    for raw in lines:
+        line = raw.strip()
+        m = _ROW_RE.match(line)
+        if not m:
+            out.append(line)
+            continue
+        if m.group("flags").strip():
+            out.append(m.group("flags").strip())
+        out += [m.group("bill"), m.group("lc")]
+        rest = (m.group("rest") or "").strip()
+        r = _REST_RE.match(rest)
+        if not r:
+            if rest:
+                out.append(rest)
+            continue
+        if r.group("people"):
+            out.append(r.group("people"))
+        out.append(r.group("cmte"))
+        after = r.group("after")
+        v = _VOTE_IN_RE.search(after)
+        if v:
+            before, comment = after[: v.start(1)].strip(), after[v.end(1):].strip()
+            out += [x for x in (before, v.group(1), comment) if x]
+        elif after:
+            out.append(after)
+    return out
+
+
 def parse_calendar_report(text: str) -> CalendarReport:
     """Read the order-of-business tables from a daily calendar's extracted text.
 
@@ -143,8 +185,7 @@ def parse_calendar_report(text: str) -> CalendarReport:
             items.append(cur)
         cur = None
 
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in _cells(text.splitlines()):
         if not line:
             continue
         if "Carrier:" in line or line.startswith("Introduced by"):

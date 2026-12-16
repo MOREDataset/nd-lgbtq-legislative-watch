@@ -446,3 +446,39 @@ def _fit_text_to_columns(mapper, connection, target) -> None:
         value = getattr(target, col.key, None)
         if isinstance(value, str) and len(value) > length:
             setattr(target, col.key, value[: length - 1] + "…")
+
+
+class FloorCalendar(Base):
+    """One published House or Senate daily floor calendar (a PDF)."""
+
+    __tablename__ = "floor_calendars"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # "202501:H:57-01"
+    session_id: Mapped[str] = mapped_column(String(16), index=True)
+    chamber: Mapped[str] = mapped_column(String(1))  # H | S
+    day: Mapped[int] = mapped_column(Integer)  # legislative day
+    seq: Mapped[int] = mapped_column(Integer, default=0)  # 1 for "-01" (a second calendar that day)
+    cal_date: Mapped[date | None] = mapped_column(Date, index=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime)  # UTC, when the chamber convenes
+    url: Mapped[str] = mapped_column(String(400))
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
+    items_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    checked_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class FloorCalendarItem(Base):
+    """A bill listed on a daily floor calendar, copied from the calendar's tables."""
+
+    __tablename__ = "floor_calendar_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    calendar_id: Mapped[str] = mapped_column(ForeignKey("floor_calendars.id"), index=True)
+    bill_uid: Mapped[str] = mapped_column(String(40), index=True)  # may name a bill not loaded yet
+    order_number: Mapped[int | None] = mapped_column(Integer)
+    order_name: Mapped[str] = mapped_column(String(120))
+    amended: Mapped[bool] = mapped_column(Boolean, default=False)
+    emergency: Mapped[bool] = mapped_column(Boolean, default=False)
+    carried_over: Mapped[bool] = mapped_column(Boolean, default=False)
+    committee: Mapped[str | None] = mapped_column(String(20))
+    recommendation: Mapped[str | None] = mapped_column(String(120))
+    committee_vote: Mapped[str | None] = mapped_column(String(20))
+    comment: Mapped[str | None] = mapped_column(String(200))

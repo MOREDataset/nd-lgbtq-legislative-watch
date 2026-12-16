@@ -212,6 +212,32 @@ def hearing_rows(items: list[dict], show_bill: bool = True) -> str:
     return "".join(out)
 
 
+def floor_rows(items: list[dict], show_bill: bool = True) -> str:
+    """Bills on the House/Senate daily floor calendars, grouped by day."""
+    out = []
+    current_day = None
+    for f in items:
+        day = f["date"]
+        if day != current_day:
+            current_day = day
+            out.append(f'<div class="nw-day">{day:%A}, {day:%B} {day.day}</div>')
+        bill = f'<a class="nw-tag" href="{bill_href(f["uid"])}" target="_self">{e(f["bill"])}</a> ' if show_bill else ""
+        tm = fmt_time(f["when"]) if f.get("when") else ""
+        kind = f'{e(f["chamber"])} floor' + (": <b>final vote</b>" if f["final"] else "")
+        rec = ""
+        if f.get("recommendation"):
+            rec = f'Committee recommends “{e(f["recommendation"])}”' + (f' ({e(f["committee_vote"])})' if f.get("committee_vote") else "") + ". "
+        carried = "Carried over from an earlier day. " if f.get("carried_over") else ""
+        out.append(
+            f'<div class="nw-hear"><div class="tm">{e(tm) or "&nbsp;"}</div><div>{bill}<b>{kind}</b>'
+            f'<div>{e(f["meaning"])}</div>'
+            f'<div class="nw-row" style="border:none;padding:0;display:block"><div class="src">{rec}{carried}'
+            f'Listed under “{e(f["order"])}”, legislative day {e(f["day"])}.<br>{link(f["url"], "Official daily calendar (PDF)")}'
+            f'</div></div></div></div>'
+        )
+    return "".join(out)
+
+
 def month_calendar(year: int, month: int, counts: dict[date, int], today: date) -> str:
     cal = calendar.Calendar(firstweekday=6)  # Sunday first, as on US calendars
     cells = [f'<div class="hd">{d}</div>' for d in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]]

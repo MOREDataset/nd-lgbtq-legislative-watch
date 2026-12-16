@@ -20,7 +20,7 @@ from ndwatch.explain import (
     what_would_change,
 )
 from ndwatch.relevance.detector import default_rules
-from ndwatch.timeutil import fmt_date, fmt_relative, local_date, utc_to_local, utcnow
+from ndwatch.timeutil import fmt_date, fmt_relative, fmt_time, local_date, utc_to_local, utcnow
 from ndwatch.ui import components as C
 from ndwatch.ui import data as D
 from ndwatch.ui.runtime import cached, settings
@@ -74,24 +74,33 @@ def _possible_cards():
 
 def overview() -> None:
     header()
-    cards = _cards()
+    all_cards = _cards()
+    cards, focus = D.focus_on_current_session(all_cards, st.session_state.get("ov_past", False))
+    if focus:
+        st.toggle(
+            f"Also include bills from past sessions ({sum(not c.get('current_session') for c in all_cards)})",
+            key="ov_past",
+            help=f"By default this page shows the {focus}. Earlier sessions stay available for reference.",
+        )
     uids = {c["uid"] for c in cards}
     now = utcnow()
-    hearings = cached("hearings_tracked", lambda db: D.upcoming_hearings(db, uids, days=60))
-    events = cached("feed_tracked", lambda db: D.feed(db, uids, limit=400))
+    scope = "current" if focus and len(cards) < len(all_cards) else "all"  # cache key must match `uids`
+    hearings = cached(f"hearings_tracked:{scope}", lambda db: D.upcoming_hearings(db, uids, days=60))
+    floor = cached(f"floor_tracked:{scope}", lambda db: D.upcoming_floor(db, uids))
+    events = cached(f"feed_tracked:{scope}", lambda db: D.feed(db, uids, limit=400))
     recent_important = [
         e for e in events
         if e["importance"] >= 3 and (e["event_date"] or e["detected_at"]) >= now - timedelta(days=14)
     ]
     week = [h for h in hearings if h["public"] and h["when"] < now + timedelta(days=7)]
     awaiting_gov = [c for c in cards if c["stage"] == "governor" and not c["outcome"]]
-    attention = len(week) + len(awaiting_gov)
+    attention = len(week) + len(awaiting_gov) + len({f["uid"] for f in floor})
     live = [c for c in cards if c["live"]]
     html(C.stats([
         ("Bills tracked", len(cards), f"{len(live)} still active" if cards else "none found yet", False),
         ("Upcoming hearings", len(hearings), "next 60 days, officially listed", False),
         ("Important changes", len(recent_important), "in the last 14 days", bool(recent_important)),
-        ("Needs attention", attention, "hearings this week & bills with the Governor", attention > 0),
+        ("Needs attention", attention, "hearings this week, floor votes & bills with the Governor", attention > 0),
     ]))
 
     if not live:
@@ -106,6 +115,9 @@ def overview() -> None:
         msg += "Bills from past sessions are shown below for reference and are clearly marked."
         html(f'<div class="nw-note">{msg}</div>')
 
+    if floor:
+        html('<div class="nw-kicker">On the House and Senate floor</div>')
+        html(C.floor_rows(floor[:6]))
     if hearings:
         html('<div class="nw-kicker">Coming up</div>')
         html(C.hearing_rows(hearings[:5]))
@@ -169,7 +181,11 @@ def bills() -> None:
     c1, c2, c3 = st.columns([1.2, 1.2, 1])
     status = c1.selectbox("Status", ["All bills", "Active", "Completed", "Upcoming events", "Recently updated", "Bills I follow"])
     topic = c2.selectbox("Topic", ["All topics"] + list(rules.topics.values()))
-    session = c3.selectbox("Session", ["All sessions"] + sessions)
+    current = sorted({c["session_name"] for c in cards if c.get("current_session") and c["session_name"]})
+    options = ["All sessions"] + sessions
+    default = options.index(current[0]) if len(current) == 1 and current[0] in options else 0
+    session = c3.selectbox("Session", options, index=default,
+                           help="Starts on the current session when it has bills. Pick “All sessions” to see earlier ones.")
     q = st.text_input("Search by bill number or words", placeholder="e.g. HB 1144, school, birth certificate")
     show = cards
     now = utcnow()
@@ -267,7 +283,15 @@ def bill_page(uid: str) -> None:
         f'<br><small>Official status: “{C.e(d["status"] or "not listed")}”. Last official action: “{C.e(d["last_action"] or "none")}”.</small>'
     )
     upcoming = [h for h in d["hearings"] if h["upcoming"] and not h["removed"]]
-    if upcoming:
+    today = local_date(utcnow())
+    on_floor = [f for f in d.get("floor", []) if f["date"] and f["date"] >= today]
+    if on_floor and not d["outcome"]:
+        f = on_floor[-1]  # the soonest (list is newest first)
+        nxt = (f"<b>On the {C.e(f['chamber'])} floor calendar for {f['date']:%A, %B} {f['date'].day}</b>"
+               + (f", the {C.e(f['chamber'])} meets at {C.e(fmt_time(f['when']))}" if f.get("when") else "")
+               + f".<br>{C.e(f['meaning'])}<br><small>{C.link(f['url'], 'Official daily calendar (PDF)')}. "
+               "A bill on the calendar is expected to come up that day, but it can be carried over.</small>")
+    elif upcoming:
         h = upcoming[0]
         kind = "Public hearing" if h["public"] else f"{h['type']} (not a public hearing)"
         nxt = (f"<b>{C.e(kind)}</b>: {C.e(fmt_date(h['when']))}"
@@ -308,6 +332,9 @@ def bill_page(uid: str) -> None:
 
     html('<div class="nw-kicker">Where it is in the process</div>')
     html(C.path_html(path))
+    if d.get("floor"):
+        with st.expander(f"Daily floor calendars that listed this bill ({len(d['floor'])})"):
+            html(C.floor_rows(d["floor"], show_bill=False))
     notes = []
     if path.amended:
         notes.append("This bill was amended (its wording was changed) along the way.")
@@ -443,9 +470,9 @@ def _votes_section(d: dict) -> None:
 
 def hearings() -> None:
     header()
-    st.markdown("## Hearings")
-    st.caption("Officially scheduled committee meetings for tracked bills. All times are Central Time (CT), the time zone of the State Capitol in Bismarck.")
-    all_bills = st.toggle("Show hearings for all bills, not only tracked ones", key="hear_all")
+    st.markdown("## Hearings & floor votes")
+    st.caption("Officially scheduled committee meetings and House/Senate floor calendars for tracked bills. All times are Central Time (CT), the time zone of the State Capitol in Bismarck.")
+    all_bills = st.toggle("Show all bills, not only tracked ones", key="hear_all")
     uids = None if all_bills else {c["uid"] for c in _cards()}
     items = cached(f"hearings:{all_bills}", lambda db: D.upcoming_hearings(db, uids, days=90))
     facts = cached("facts", D.facts)
@@ -456,6 +483,13 @@ def hearings() -> None:
              + f'<small>Quoted from the {C.link(rule["url"], "official schedule page")}, checked {C.e(fmt_relative(rule["checked_at"]))}.</small></div>')
     if facts.get("work_session_testimony_note"):
         st.caption("Public hearings take testimony. Committee work sessions are meetings to discuss and vote on recommendations; " + facts["work_session_testimony_note"]["value"])
+    floor = cached(f"floor:{all_bills}", lambda db: D.upcoming_floor(db, uids))
+    if floor:
+        st.markdown("#### On the House and Senate floor")
+        st.caption("From the official daily floor calendars. A bill on the calendar is expected to come up that day, "
+                   "but it can be carried over to a later day.")
+        html(C.floor_rows(floor))
+        st.markdown("#### Committee hearings")
     if not items:
         html('<div class="nw-note">No hearings are officially listed right now. This does not mean none will happen: '
              'committees post hearings as they are scheduled, and this page updates automatically.</div>')

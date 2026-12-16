@@ -20,7 +20,7 @@ path we use.
 | `/api/assembly/{year}/data/members.json` | Party, district, profile URL for sponsors and voters | 30 KB | yes |
 | `/api/assembly/{year}/data/roll_call.json` | Individual legislator votes | 10.7 MB | yes |
 | `/api/assembly/{year}/data/committees.json` | Not used yet | 135 KB | yes |
-| `/api/data/century_code.json` | Not used yet (see 6) | 70 MB | yes |
+| `/api/data/century_code.json` | Names of the laws a bill changes (weekly) | 70 MB | yes |
 
 ### Verified formats
 
@@ -89,10 +89,19 @@ changed rule is picked up automatically.
 
 ## 3. What the API does not provide (and what we do about it)
 
-- **Future floor calendars / vote dates**: not in the API. We never predict
-  vote dates. The House/Senate daily calendars
-  (`/legend/chamber_calendar/view/?chamber=H|S`) are a possible later
-  collector.
+- **Floor calendars (when a bill comes up for a vote)**: not in the API. While a
+  session is in progress (current, start date passed) the monitor reads the
+  session's "Printable Daily Calendars" list
+  (`/assembly/<assembly>/<folder>/calendar-reports/calendar-reports.html`) and the
+  PDFs it names: `hr-calendar-report-DD.pdf` (House) and `sr-calendar-report-DD.pdf`
+  (Senate), DD = legislative day, zero-padded below 10. A second calendar on the
+  same day is `...-DD-01.pdf` and is not on the list, so the newest day is also
+  tried with `-01`. Only the order-of-business tables at the start of each PDF
+  are read (bill, flags A/E/*, committee, recommendation, committee vote). New
+  calendars are read newest first, 12 per run; today's and later calendars are
+  re-read and skipped if unchanged (same SHA-256). Being on a calendar means a
+  bill is *expected* to come up that day; it can be carried over. Format
+  verified on real 2025 calendars (tests/fixtures/floor_calendars).
 - **Hearing schedule changes**: hearings come from `bills[].hearings`. A
   hearing that disappears is kept and marked "no longer on the official list",
   never deleted.
@@ -139,8 +148,12 @@ to include or exclude, with a reason.
 
 ## 7. Not used yet
 
-- `century_code.json` (70 MB). Layer C of relevance detection (bills that change
-  a Century Code section whose current text mentions a topic) is implemented in
-  the detector but not fed yet, because downloading 70 MB hourly is wasteful.
-  Plan: a weekly job that stores only matching sections.
+- `century_code.json` (70 MB) is now read at most once a week (daily only while a
+  newly tracked bill cites a section whose wording is not stored yet). Stored: the
+  name and link of every title, chapter and section (rewritten only when the file's
+  `last_updated` changes) and the start of the current wording only for sections
+  cited by tracked bills. Citations and what a bill does to each (changes, adds,
+  repeals) come from the official bill title. Layer C of relevance detection
+  (bills that change a section whose current text mentions a topic) is still not
+  fed, because it would need the full text of every section.
 - `committees.json`.

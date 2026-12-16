@@ -74,11 +74,19 @@ def _possible_cards():
 
 def overview() -> None:
     header()
-    cards = _cards()
+    all_cards = _cards()
+    cards, focus = D.focus_on_current_session(all_cards, st.session_state.get("ov_past", False))
+    if focus:
+        st.toggle(
+            f"Also include bills from past sessions ({sum(not c.get('current_session') for c in all_cards)})",
+            key="ov_past",
+            help=f"By default this page shows the {focus}. Earlier sessions stay available for reference.",
+        )
     uids = {c["uid"] for c in cards}
     now = utcnow()
-    hearings = cached("hearings_tracked", lambda db: D.upcoming_hearings(db, uids, days=60))
-    events = cached("feed_tracked", lambda db: D.feed(db, uids, limit=400))
+    scope = "current" if focus and len(cards) < len(all_cards) else "all"  # cache key must match `uids`
+    hearings = cached(f"hearings_tracked:{scope}", lambda db: D.upcoming_hearings(db, uids, days=60))
+    events = cached(f"feed_tracked:{scope}", lambda db: D.feed(db, uids, limit=400))
     recent_important = [
         e for e in events
         if e["importance"] >= 3 and (e["event_date"] or e["detected_at"]) >= now - timedelta(days=14)
@@ -169,7 +177,11 @@ def bills() -> None:
     c1, c2, c3 = st.columns([1.2, 1.2, 1])
     status = c1.selectbox("Status", ["All bills", "Active", "Completed", "Upcoming events", "Recently updated", "Bills I follow"])
     topic = c2.selectbox("Topic", ["All topics"] + list(rules.topics.values()))
-    session = c3.selectbox("Session", ["All sessions"] + sessions)
+    current = sorted({c["session_name"] for c in cards if c.get("current_session") and c["session_name"]})
+    options = ["All sessions"] + sessions
+    default = options.index(current[0]) if len(current) == 1 and current[0] in options else 0
+    session = c3.selectbox("Session", options, index=default,
+                           help="Starts on the current session when it has bills. Pick “All sessions” to see earlier ones.")
     q = st.text_input("Search by bill number or words", placeholder="e.g. HB 1144, school, birth certificate")
     show = cards
     now = utcnow()
